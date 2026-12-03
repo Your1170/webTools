@@ -272,9 +272,6 @@ const AUTOSAVE_RETRY_MS    = 500    // 描画中だった場合に、保存を�
 // キャンバス設定
 const canvasWidth  = ref(32)
 const canvasHeight = ref(32)
-const selectedPresetIndex = ref(3) // 32×32
-const customWidth  = ref(32)
-const customHeight = ref(32)
 
 // ピクセルデータ（メインレイヤー）
 const pixels = ref<PixelData>({})
@@ -383,7 +380,6 @@ const fileName = ref('pixel-art')
 // 算出プロパティ
 // ============================================================
 
-const isCustomPreset = computed(() => CANVAS_PRESETS[selectedPresetIndex.value]?.width === -1)
 const isNewCustomPreset = computed(() => CANVAS_PRESETS[newPresetIndex.value]?.width === -1)
 const isImportCustomPreset = computed(() => CANVAS_PRESETS[importPresetIndex.value]?.width === -1)
 
@@ -2127,13 +2123,6 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
-function onPresetChange() {
-  const p = CANVAS_PRESETS[selectedPresetIndex.value]
-  if (p.width !== -1) {
-    canvasWidth.value  = p.width
-    canvasHeight.value = p.height
-  }
-}
 
 function onNewPresetChange() {
   const p = CANVAS_PRESETS[newPresetIndex.value]
