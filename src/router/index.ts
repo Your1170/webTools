@@ -5,6 +5,7 @@ import Hash from '../pages/ChangeHash.vue'
 import ImageConverter from '../pages/ImageConverter.vue'
 import HtmlGameStudio from '../pages/HtmlGameStudio.vue'
 import SvgConverter from '../pages/SvgConverter.vue'
+import PixelStudio from '../pages/PixelStudio.vue'
 
 const routes = [
   { path: '/', component: Top },
@@ -13,6 +14,7 @@ const routes = [
   { path: '/image_converter', component: ImageConverter },
   { path: '/html_game_studio', component: HtmlGameStudio },
   { path: '/svg_converter', component: SvgConverter },
+  { path: '/pixel_studio', component: PixelStudio },
 ]
 
 // ドメイン取得して設定したので修正。もしPagesそのままに戻す場合は『=== 'production'』で全体検索をする。

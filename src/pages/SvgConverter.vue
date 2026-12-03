@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import { optimizeSvg } from '../utils/svgOptimizer'
+import type { SvgOptimizeOptions, SvgMergeResult } from '../types/svgOptimizer'
 
 // ============================================================
 // 型定義
@@ -53,6 +55,16 @@ const previewBg       = ref<PreviewBg>('checker')
 const previewError    = ref<string>('')
 const svgNaturalSize  = ref<{ width: number; height: number } | null>(null)
 
+// SVG最適化（SVG出力・ファビコン用HTMLに適用）
+const optimizeOptions = ref<SvgOptimizeOptions>({
+  comments:   true,
+  metadata:   true,
+  whitespace: true,
+  numbers:    true,
+  colors:     true,
+  mergeRects: false,
+})
+
 // 出力
 const outputFormat    = ref<OutputFormat>('favicon')
 const selectedPreset  = ref(0)   // PRESET_SIZES インデックス
@@ -62,6 +74,8 @@ const customHeight    = ref<number>(256)
 // コピー
 const copiedFavicon   = ref(false)
 const faviconCopyError = ref(false)
+const copiedSvg       = ref(false)
+const svgCopyError    = ref(false)
 
 // ダウンロード
 const isConverting    = ref(false)
@@ -115,10 +129,50 @@ const isSvgValid = computed<boolean>(() => {
   }
 })
 
+/** 最適化結果（解析に失敗した場合は最適化せずサニタイズ済みSVGを返す） */
+const optimizeResult = computed<{ svg: string; mergeResult: SvgMergeResult | null }>(() => {
+  const src = sanitizedSvg.value
+  if (!src) return { svg: '', mergeResult: null }
+  try {
+    return optimizeSvg(src, optimizeOptions.value)
+  } catch {
+    return { svg: src, mergeResult: null }
+  }
+})
+
+/** 出力用の最適化済みSVG */
+const optimizedSvg = computed<string>(() => optimizeResult.value.svg)
+
+/** 最適化前後の容量表示 */
+const optimizeStats = computed<{ before: string; after: string; saved: string; rate: string; increased: boolean } | null>(() => {
+  if (!sanitizedSvg.value) return null
+  const encoder = new TextEncoder()
+  const before = encoder.encode(sanitizedSvg.value).length
+  const after = encoder.encode(optimizedSvg.value).length
+  const diff = before - after
+  const rate = before ? (diff / before) * 100 : 0
+  return {
+    before:    formatBytes(before),
+    after:     formatBytes(after),
+    saved:     (diff < 0 ? '+' : '') + formatBytes(Math.abs(diff)),
+    rate:      `${rate.toFixed(1)}%`,
+    increased: diff < 0,
+  }
+})
+
+/** 矩形統合の結果メッセージ */
+const mergeMessage = computed<string>(() => {
+  const r = optimizeResult.value.mergeResult
+  if (!r) return ''
+  return r.merged
+    ? `${r.count}個の矩形を${r.colors}色のパスに統合しました。`
+    : `矩形統合はスキップしました：${r.reason}`
+})
+
 /** ファビコン用の HTML コード（URL エンコード版 Data URI） */
 const faviconCode = computed<string>(() => {
-  if (!isSvgValid.value || !sanitizedSvg.value) return ''
-  const encoded = svgToUrlEncoded(sanitizedSvg.value)
+  if (!isSvgValid.value || !optimizedSvg.value) return ''
+  const encoded = svgToUrlEncoded(optimizedSvg.value)
   return `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encoded}">`
 })
 
@@ -296,6 +350,20 @@ async function copyFaviconCode() {
 // ダウンロード
 // ============================================================
 
+/** 最適化済みSVGのコードをクリップボードへコピー */
+async function copySvgCode() {
+  if (!optimizedSvg.value) return
+  try {
+    await navigator.clipboard.writeText(optimizedSvg.value)
+    svgCopyError.value = false
+    copiedSvg.value = true
+    setTimeout(() => { copiedSvg.value = false }, 2000)
+  } catch {
+    svgCopyError.value = true
+    setTimeout(() => { svgCopyError.value = false }, 3000)
+  }
+}
+
 async function download() {
   if (!isSvgValid.value || isConverting.value) return
   errorMessage.value = ''
@@ -316,7 +384,7 @@ async function download() {
 }
 
 function downloadSvg() {
-  const content = sanitizedSvg.value
+  const content = optimizedSvg.value
   if (!content) throw new Error('SVGの生成に失敗しました。')
   const blob = new Blob([content], { type: 'image/svg+xml' })
   const url = URL.createObjectURL(blob)
@@ -580,6 +648,26 @@ watch(outputFormat, () => { errorMessage.value = '' })
         </select>
       </div>
 
+      <!-- SVG最適化設定（SVG出力・ファビコン用HTML） -->
+      <div v-if="outputFormat === 'favicon' || outputFormat === 'svg'" class="optimize-section">
+        <p class="form-label">SVG最適化</p>
+        <div class="optimize-options">
+          <label class="optimize-check"><input type="checkbox" class="form-checkbox" v-model="optimizeOptions.comments" /><span>コメントを削除</span></label>
+          <label class="optimize-check"><input type="checkbox" class="form-checkbox" v-model="optimizeOptions.metadata" /><span>不要なメタデータを削除（metadata / title / desc）</span></label>
+          <label class="optimize-check"><input type="checkbox" class="form-checkbox" v-model="optimizeOptions.whitespace" /><span>不要な空白を削除</span></label>
+          <label class="optimize-check"><input type="checkbox" class="form-checkbox" v-model="optimizeOptions.numbers" /><span>数値表記を整理</span></label>
+          <label class="optimize-check"><input type="checkbox" class="form-checkbox" v-model="optimizeOptions.colors" /><span>カラーコードを短縮</span></label>
+          <label class="optimize-check"><input type="checkbox" class="form-checkbox" v-model="optimizeOptions.mergeRects" /><span>同色の矩形をパスに統合</span></label>
+        </div>
+        <p class="size-hint">矩形統合は、rect要素のみで構成され、異なる色の矩形が重ならないSVGだけ処理します。条件外は自動的にスキップします。</p>
+        <div v-if="optimizeStats" class="optimize-stats">
+          <div class="optimize-stat"><small>最適化前</small><strong>{{ optimizeStats.before }}</strong></div>
+          <div class="optimize-stat"><small>最適化後</small><strong>{{ optimizeStats.after }}</strong></div>
+          <div class="optimize-stat"><small>削減容量</small><strong :class="optimizeStats.increased ? 'stat-warn' : 'stat-good'">{{ optimizeStats.saved }}</strong></div>
+          <div class="optimize-stat"><small>削減率</small><strong :class="optimizeStats.increased ? 'stat-warn' : 'stat-good'">{{ optimizeStats.rate }}</strong></div>
+        </div>
+        <p v-if="mergeMessage" class="size-hint">{{ mergeMessage }}</p>
+      </div>
       <!-- ファビコン用HTML -->
       <div v-if="outputFormat === 'favicon'" class="favicon-section">
         <div v-if="faviconCode" class="favicon-output">
@@ -722,6 +810,22 @@ watch(outputFormat, () => { errorMessage.value = '' })
           </svg>
           SVGをダウンロード
         </button>
+        <button
+          class="btn-secondary"
+          type="button"
+          :disabled="!canDownload"
+          @click="copySvgCode"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24"
+               fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          </svg>
+          <span v-if="copiedSvg">コピーしました</span>
+          <span v-else-if="svgCopyError">コピーに失敗しました</span>
+          <span v-else>SVGコードをコピー</span>
+        </button>
       </div>
 
       <!-- エラー表示 -->
@@ -758,6 +862,51 @@ watch(outputFormat, () => { errorMessage.value = '' })
 </template>
 
 <style lang="scss" scoped>
+/* ============================================================
+   SVG最適化
+   ============================================================ */
+.optimize-section {
+  margin-top: var(--space-4);
+}
+.optimize-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-2);
+}
+.optimize-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  @media (max-width: 768px) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.optimize-stat {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  small {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: 12px;
+  }
+  strong {
+    font-variant-numeric: tabular-nums;
+  }
+}
+.optimize-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.stat-good { color: var(--color-success); }
+.stat-warn { color: var(--color-warning); }
+
 /* ============================================================
    入力エリア
    ============================================================ */
@@ -1062,6 +1211,7 @@ watch(outputFormat, () => { errorMessage.value = '' })
 
 .action-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }

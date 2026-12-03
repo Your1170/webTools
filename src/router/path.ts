@@ -29,6 +29,12 @@ export const pageLinks: TypePageLinks[] = [
     iconPath: 'M16 18l6-6-6-6M8 6L2 12l6 6',
   },
   {
+    name: 'ドット絵エディタ',
+    path: '/pixel_studio',
+    // Grid / pixel icon
+    iconPath: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  },
+  {
     name: '画像変換',
     path: '/image_converter',
     // Image / picture icon
