@@ -35,6 +35,12 @@ export const pageLinks: TypePageLinks[] = [
     iconPath: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   },
   {
+    name: 'QRコードツール',
+    path: '/qr_tool',
+    // QR code icon
+    iconPath: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v3M14 20h3M20 20h1M6 6h1M17 6h1M6 17h1',
+  },
+  {
     name: '画像変換',
     path: '/image_converter',
     // Image / picture icon

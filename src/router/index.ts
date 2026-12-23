@@ -6,6 +6,7 @@ import ImageConverter from '../pages/ImageConverter.vue'
 import HtmlGameStudio from '../pages/HtmlGameStudio.vue'
 import SvgConverter from '../pages/SvgConverter.vue'
 import PixelStudio from '../pages/PixelStudio.vue'
+import QrTool from '../pages/QrTool.vue'
 
 const routes = [
   { path: '/', component: Top },
@@ -15,6 +16,7 @@ const routes = [
   { path: '/html_game_studio', component: HtmlGameStudio },
   { path: '/svg_converter', component: SvgConverter },
   { path: '/pixel_studio', component: PixelStudio },
+  { path: '/qr_tool', component: QrTool },
 ]
 
 // ドメイン取得して設定したので修正。もしPagesそのままに戻す場合は『=== 'production'』で全体検索をする。

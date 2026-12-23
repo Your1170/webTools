@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { pageLinks } from '../router/path';
+import { useFavorites } from '../utils/favorites';
+
+const { sortedLinks } = useFavorites();
 
 // サイドバーの展開状態（初期は折りたたみ）
 const isExpanded = ref<boolean>(true);
@@ -54,9 +56,14 @@ const closeMobileMenu = () => { mobileMenuOpen.value = false; };
     </div>
 
     <!-- 中央：機能ナビゲーション（スクロール対象） -->
-    <nav class="sidebar-nav" aria-label="機能ナビゲーション">
+    <transition-group
+      tag="nav"
+      name="nav-reorder"
+      class="sidebar-nav"
+      aria-label="機能ナビゲーション"
+    >
       <router-link
-        v-for="page in pageLinks"
+        v-for="page in sortedLinks"
         :key="page.path"
         class="nav-item"
         :to="page.path"
@@ -82,7 +89,7 @@ const closeMobileMenu = () => { mobileMenuOpen.value = false; };
         <!-- ラベル（展開時のみ表示） -->
         <span class="sidebar-label nav-label">{{ page.name }}</span>
       </router-link>
-    </nav>
+    </transition-group>
 
     <!-- 下部：固定領域（将来の共通操作用） -->
     <div class="sidebar-bottom">
@@ -126,7 +133,7 @@ const closeMobileMenu = () => { mobileMenuOpen.value = false; };
     >
       <nav class="mobile-nav">
         <router-link
-          v-for="page in pageLinks"
+          v-for="page in sortedLinks"
           :key="page.path"
           class="mobile-nav-link"
           :to="page.path"
@@ -307,6 +314,10 @@ const closeMobileMenu = () => { mobileMenuOpen.value = false; };
   flex-shrink: 0;
 }
 
+/* お気に入り変更による並び替えアニメーション */
+.nav-reorder-move {
+  transition: transform 0.3s ease;
+}
 /* ============================================================
    サイドバー下部：固定領域
    ============================================================ */
@@ -507,6 +518,7 @@ const closeMobileMenu = () => { mobileMenuOpen.value = false; };
 @media (prefers-reduced-motion: reduce) {
   .sidebar,
   .toggle-icon,
+  .nav-reorder-move,
   .sidebar-label {
     transition: none;
   }
