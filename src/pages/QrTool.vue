@@ -31,6 +31,8 @@ const inputText = ref<string>('')
 const generateError = ref<string>('')
 const generatedText = ref<string>('')
 const hasQr = ref<boolean>(false)
+// 余白込みのPNG（プレビュー表示とダウンロードで共用。img表示にすることでスマホの長押し保存に対応）
+const qrImageUrl = ref<string>('')
 const qrCanvas = ref<HTMLCanvasElement | null>(null)
 
 const byteLength = computed<number>(() => new TextEncoder().encode(inputText.value).length)
@@ -47,6 +49,7 @@ const countLabel = computed<string>(() => {
 const generateQr = async (): Promise<void> => {
   generateError.value = ''
   hasQr.value = false
+  qrImageUrl.value = ''
   // 入力内容をそのまま格納する（前後の空白や改行も保持）
   const text = inputText.value
   if (text.length === 0) {
@@ -69,6 +72,12 @@ const generateQr = async (): Promise<void> => {
       errorCorrectionLevel: 'M',
       color: { dark: '#000000', light: '#ffffff' },
     })
+    const dataUrl = buildExportDataUrl(canvas)
+    if (!dataUrl) {
+      generateError.value = 'QRコードを生成できませんでした。'
+      return
+    }
+    qrImageUrl.value = dataUrl
     generatedText.value = text
     hasQr.value = true
   } catch {
@@ -76,19 +85,23 @@ const generateQr = async (): Promise<void> => {
   }
 }
 
-const downloadQr = (): void => {
-  const source = qrCanvas.value
-  if (!source || !hasQr.value) return
+// QRコードの四辺に白い余白（クワイエットゾーン）を付けたPNGのdata URLを作る
+const buildExportDataUrl = (source: HTMLCanvasElement): string => {
   const exportCanvas = document.createElement('canvas')
   exportCanvas.width = source.width + QUIET_ZONE * 2
   exportCanvas.height = source.height + QUIET_ZONE * 2
   const ctx = exportCanvas.getContext('2d')
-  if (!ctx) return
+  if (!ctx) return ''
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height)
   ctx.drawImage(source, QUIET_ZONE, QUIET_ZONE, source.width, source.height)
+  return exportCanvas.toDataURL('image/png')
+}
+
+const downloadQr = (): void => {
+  if (!qrImageUrl.value) return
   const a = document.createElement('a')
-  a.href = exportCanvas.toDataURL('image/png')
+  a.href = qrImageUrl.value
   a.download = 'static-qr.png'
   document.body.appendChild(a)
   a.click()
@@ -219,9 +232,10 @@ onBeforeUnmount(revokePreview)
       <p v-if="generateError" class="status-error" role="alert">{{ generateError }}</p>
 
       <div v-show="hasQr" class="qr-output">
-        <div class="qr-frame">
-          <canvas ref="qrCanvas" class="qr-canvas" :width="QR_SIZE" :height="QR_SIZE"></canvas>
-        </div>
+        <!-- 描画用canvas（非表示）。表示は余白込みのimgにして、スマホで長押し保存できるようにする -->
+        <canvas ref="qrCanvas" class="qr-canvas-source" :width="QR_SIZE" :height="QR_SIZE"></canvas>
+        <img v-if="qrImageUrl" class="qr-image" :src="qrImageUrl" alt="生成したQRコード（長押しで保存できます）" />
+        <p class="small-text">スマホではQRコードを長押しして画像を保存できます（余白込み）。</p>
         <p class="qr-preview-text">{{ generatedText }}</p>
         <button class="btn-secondary" type="button" @click="downloadQr">PNGダウンロード</button>
       </div>
@@ -384,18 +398,19 @@ onBeforeUnmount(revokePreview)
   }
 }
 
-/* QRは暗いテーマ上でも読み取れるよう、白い余白付きの枠に表示する */
-.qr-frame {
-  padding: var(--space-6);
-  background-color: #ffffff;
-  border-radius: var(--radius-md);
-  max-width: 100%;
+.qr-canvas-source {
+  display: none;
 }
 
-.qr-canvas {
+/* 余白(白)込みの画像。暗いテーマ上でも読み取れる */
+.qr-image {
   display: block;
   max-width: 100%;
   height: auto;
+  border-radius: var(--radius-md);
+  /* 長押しメニューを出せるよう、選択・コールアウトを無効化しない */
+  -webkit-touch-callout: default;
+  user-select: auto;
 }
 
 .qr-preview-text {
